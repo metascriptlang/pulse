@@ -810,3 +810,21 @@ test "a scroll source refuses endless repeat, a rate other than 1 and reverse" {
 	assert reversed === "motion: a scroll source cannot reverse";
 	assert scroll.rig.player.timeScale === 1;
 }
+
+class CatchingUp extends MotionPlayer {
+	calls: int32 = 0;
+
+	protected catchUp(): void {
+		this.calls += 1;
+	}
+}
+
+test "the playhead getters let a subclass catch up first; rawTime, the one adapters plan with, does not" {
+	const clock = new ManualClock();
+	const player = new CatchingUp(rampDocument(), [new Probe().binding(true)], motionOptions(clock.clock));
+	clock.advance(100);
+	assert near(player.time, 100) && near(player.totalTime, 100);
+	assert near(player.progress, 0.1) && near(player.totalProgress, 0.1) && player.iteration === 1;
+	assert player.calls === 5, "catch-ups " + player.calls.toString();
+	assert near(player.rawTime, 100) && player.timeScale === 1 && player.calls === 5;
+}

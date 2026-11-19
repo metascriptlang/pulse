@@ -210,11 +210,13 @@ export class MotionPlayer {
 
 	get time(): float64 {
 		this.live();
+		this.catchUp();
 		return this.renderedTime;
 	}
 
 	get totalTime(): float64 {
 		this.live();
+		this.catchUp();
 		return this.renderedTotalTime;
 	}
 
@@ -235,16 +237,19 @@ export class MotionPlayer {
 
 	get iteration(): int32 {
 		this.live();
+		this.catchUp();
 		return this.repeatCount === 0 ? 1 : cycleIndex(this.renderedTotalTime, this.cycle()) + 1;
 	}
 
 	get progress(): float64 {
 		this.live();
+		this.catchUp();
 		return Math.min(1, this.renderedTime / this.iterationDuration);
 	}
 
 	get totalProgress(): float64 {
 		this.live();
+		this.catchUp();
 		return Math.min(1, this.renderedTotalTime / this.totalDur);
 	}
 
@@ -376,6 +381,8 @@ export class MotionPlayer {
 		this.onReverseComplete = null;
 		this.onInterrupt = null;
 	}
+
+	protected catchUp(): void {}
 
 	private live(): void {
 		if (this.isDisposed) { fail("player is disposed"); }
