@@ -4,16 +4,19 @@ export interface Clock {
 	now: () => float64;
 	request: (callback: (time: float64) => void) => int32;
 	cancel: (id: int32) => void;
+	requestAt?: (time: float64, callback: (time: float64) => void) => int32;
 }
 
 class FrameRequest {
 	id: int32;
 	callback: (time: float64) => void;
 	live: boolean = true;
+	due: float64;
 
-	constructor(id: int32, callback: (time: float64) => void) {
+	constructor(id: int32, callback: (time: float64) => void, due: float64 = -Infinity) {
 		this.id = id;
 		this.callback = callback;
+		this.due = due;
 	}
 }
 
@@ -29,6 +32,8 @@ export class ManualClock {
 			now: (): float64 => this.now(),
 			request: (callback: (time: float64) => void): int32 => this.request(callback),
 			cancel: (id: int32): void => this.cancel(id),
+			requestAt: (time: float64, callback: (time: float64) => void): int32 =>
+				this.requestAt(time, callback),
 		};
 	}
 
@@ -37,9 +42,13 @@ export class ManualClock {
 	}
 
 	request(callback: (time: float64) => void): int32 {
+		return this.requestAt(-Infinity, callback);
+	}
+
+	requestAt(time: float64, callback: (time: float64) => void): int32 {
 		const id = this.nextId;
 		this.nextId += 1;
-		this.requests.push(new FrameRequest(id, callback));
+		this.requests.push(new FrameRequest(id, callback, time));
 		return id;
 	}
 
@@ -66,7 +75,9 @@ export class ManualClock {
 		this.firing = this.requests;
 		this.requests = [];
 		for (const request of this.firing) {
-			if (request.live) {
+			if (request.live && request.due > this.time) {
+				this.requests.push(request);
+			} else if (request.live) {
 				request.live = false;
 				request.callback(this.time);
 			}

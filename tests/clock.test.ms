@@ -101,3 +101,35 @@ test "a ManualClock offers the Clock contract" {
 	clock.advance(1);
 	assert seen.length === 1;
 }
+
+test "a deadline request fires on the first advance that reaches its time, and cancel drops it" {
+	const clock = new ManualClock();
+	const requestAt = clock.clock.requestAt;
+	assert requestAt !== null, "a ManualClock offers requestAt";
+	const seen: float64[] = [];
+	(requestAt as (time: float64, callback: (time: float64) => void) => int32)(
+		40,
+		(time: float64): void => { seen.push(time); },
+	);
+	const dropped = (requestAt as (time: float64, callback: (time: float64) => void) => int32)(
+		40,
+		(time: float64): void => { seen.push(-1); },
+	);
+	clock.clock.cancel(dropped);
+	clock.advance(16);
+	clock.advance(16);
+	assert seen.length === 0 && clock.pending() === 1, "not due before 40: " + seen.length.toString();
+	clock.advance(16);
+	assert seen.length === 1 && seen[0] === 48, "fires on the frame that passes 40: " + seen[0].toString();
+	assert clock.pending() === 0;
+}
+
+test "a deadline at or before now is an ordinary next-frame request" {
+	const clock = new ManualClock();
+	clock.advance(50);
+	const seen: float64[] = [];
+	const requestAt = clock.clock.requestAt as (time: float64, callback: (time: float64) => void) => int32;
+	requestAt(10, (time: float64): void => { seen.push(time); });
+	clock.advance(1);
+	assert seen.length === 1 && seen[0] === 51;
+}
