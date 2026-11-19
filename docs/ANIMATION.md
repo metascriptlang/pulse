@@ -188,13 +188,15 @@ Nothing traced so far needed a **NEW MECHANISM**: every part is a port of one of
 | Void in the browser, WASM | `VoidClock`, ticked from Void's loop | evaluator | Void scene properties, no CSS. `examples/motionVoid/headless.ms` built with `--os=emcc -d:webgl2` (emsdk loaded) prints the same frames under node as natively (2026-10-29, yoga `6a1cc06`) |
 | Void native, standalone | Void `src/motion/clock.ms` `VoidClock`, ticked by the program's frame closure beside `Scene2D.tick(dt)` | evaluator | `VoidBindings`: 2D node and 3D object properties, no Neon |
 | Neon on Void | the Void area clock (`src/render/voidClock.ms`) | evaluator, no second scheduler | Neon → scene |
-| Neon native hosts | the host's display frame (`src/animation/frame.ms`) | evaluator | native view properties |
+| Neon native hosts | the host's display frame (`src/animation/frame.ms`) | the platform compositor through Neon's layer engine (Core Animation, DirectComposition) when a track is handable, evaluator otherwise | native view layers, or view properties |
 | tests, headless | manual clock | evaluator | values or mock bindings |
 | Lightcube preview | the editor drives the player | the preview's backend | the same document the app ships |
 
-The table above is what runs today. `useMotion` and `useAnimatedValue` run the evaluator through
-signals on every platform, the browser included; only `BrowserMotionPlayer` hands tracks to WAAPI,
-and its master clock still ticks in JS every frame.
+The table above is what runs today. A Neon player or element-bound value whose every track is
+handed to the platform engine asks its clock for no frame between marks (the start, each iteration's
+end, the end): it sleeps through `Clock.requestAt` and catches up when it is read or controlled
+(Neon `src/motion/wake.ms`). An evaluated track, an `onUpdate` or a subscriber keeps a frame per tick,
+and so does a clock without `requestAt`.
 
 The target (2026-10-31, checked against sources the same day): three layers. The author writes a
 document and calls the sugar (`useMotion`, `useAnimatedValue`) or the engine directly, and never
