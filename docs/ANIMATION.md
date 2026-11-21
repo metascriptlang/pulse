@@ -197,7 +197,8 @@ handed to the platform engine asks its clock for no frame between marks (the sta
 end, the end): it sleeps through `Clock.requestAt` and catches up when it is read or controlled
 (Neon `src/motion/wake.ms`). An evaluated track, an `onUpdate` or a subscriber keeps a frame per tick,
 and so does a clock without `requestAt`. Neon's `useAnimatedValue` on an element subscribes only while
-its accessor or its `MotionSignals` mirror is read in a tracking scope, and leaves when the last such
+its accessor or its `MotionSignals` mirror is read in a tracking scope, and a handed player keeps a
+frame per tick and writes its mirror while that mirror is read; each leaves when the last such
 reader does (Solid 2.0 `getObserver` and a signal's `unobserved`), as RN's native-driven
 `AnimatedValue` asks the native side for values only while it has a listener
 (`Libraries/Animated/nodes/AnimatedValue.js` `addListener`, `removeListener`).
