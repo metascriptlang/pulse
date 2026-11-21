@@ -638,6 +638,11 @@ export class AnimatedValue {
 		return this.listeners.add(callback);
 	}
 
+	follow(callback: (value: float64) => void): () => void {
+		this.requireAlive();
+		return this.listeners.add(callback);
+	}
+
 	source(): ValueSource {
 		return {
 			get: (): float64 => this.get(),

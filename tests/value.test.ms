@@ -634,3 +634,28 @@ test "an endless repeat of an iteration that takes no time is refused" {
 		value.animate(repeat(linear(1, 0), -1));
 	}) === "motion: an endless repeat needs an iteration that takes time";
 }
+
+class CountedValue extends AnimatedValue {
+	subscribers: int32 = 0;
+
+	subscribe(callback: (value: float64) => void): () => void {
+		this.subscribers += 1;
+		return super.subscribe(callback);
+	}
+}
+
+test "follow hears every write as subscribe does, without going through an adapter's subscribe" {
+	const clock = new ManualClock();
+	const value = new CountedValue(0, clock.clock, new MotionPolicy());
+	const heard: float64[] = [];
+	const leave = value.follow((v: float64): void => { heard.push(v); });
+	value.set(4);
+	value.animate(linear(8, 100));
+	clock.advance(50);
+	assert value.subscribers === 0, "follow is not a subscriber";
+	assert heard.length === 2 && heard[0] === 4 && near(heard[1], 6, 1e-9), heard.length.toString();
+	leave();
+	clock.advance(50);
+	assert heard.length === 2, "nothing after leaving";
+	value.dispose();
+}
