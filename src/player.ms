@@ -235,6 +235,17 @@ export class MotionPlayer {
 		return this.totalDur;
 	}
 
+	endTime(): float64 {
+		this.live();
+		this.catchUp();
+		const now = this.clock.now();
+		if (this.isPaused || this.scrolled() || (this.repeatCount < 0 && this.scale > 0)) {
+			return Infinity;
+		}
+		const left = this.scale > 0 ? this.totalDur - this.playhead : this.playhead;
+		return left <= 0 ? now : now + left / Math.abs(this.scale);
+	}
+
 	get iteration(): int32 {
 		this.live();
 		this.catchUp();

@@ -828,3 +828,53 @@ test "the playhead getters let a subclass catch up first; rawTime, the one adapt
 	assert player.calls === 5, "catch-ups " + player.calls.toString();
 	assert near(player.rawTime, 100) && player.timeScale === 1 && player.calls === 5;
 }
+
+function completionGap(rig: Rig): float64 {
+	const predicted = rig.player.endTime();
+	let steps: int32 = 0;
+	while (rig.events.count("complete") + rig.events.count("reverseComplete") === 0 && steps < 5000) {
+		rig.clock.advance(10);
+		steps += 1;
+	}
+	return rig.clock.now() - predicted;
+}
+
+test "endTime is the clock time the player completes, through delay, repeat, repeatDelay and timeScale" {
+	const setups: ((options: MotionOptions) => MotionOptions)[] = [
+		(options: MotionOptions): MotionOptions => options,
+		(options: MotionOptions): MotionOptions => ({ ...options, delay: 250 }),
+		(options: MotionOptions): MotionOptions => ({ ...options, repeat: 2 }),
+		(options: MotionOptions): MotionOptions => ({ ...options, repeat: 2, repeatDelay: 130, yoyo: true }),
+		(options: MotionOptions): MotionOptions => ({ ...options, timeScale: 2, repeat: 1 }),
+		(options: MotionOptions): MotionOptions => ({ ...options, timeScale: 0.5, delay: 100 }),
+	];
+	for (const configure of setups) {
+		const rig = new Rig(configure);
+		const gap = completionGap(rig);
+		assert gap > -1e-6 && gap < 10, `completed ${gap} ms after the predicted end`;
+	}
+}
+
+test "endTime follows the playhead after a seek, a pause and a reverse" {
+	const rig = plain();
+	rig.clock.advance(300);
+	assert near(rig.player.endTime(), 1000);
+	rig.player.seek(600);
+	assert near(rig.player.endTime(), rig.clock.now() + 400);
+	rig.player.reverse();
+	assert near(rig.player.endTime(), rig.clock.now() + 600);
+	rig.player.pause();
+	assert rig.player.endTime() === Infinity;
+	rig.player.resume();
+	rig.clock.advance(2000);
+	assert rig.player.endTime() === rig.clock.now();
+}
+
+test "endTime of an endless repeat is Infinity, and finite once played backwards" {
+	const rig = new Rig((options: MotionOptions): MotionOptions => ({ ...options, repeat: -1 }));
+	assert rig.player.endTime() === Infinity;
+	rig.clock.advance(2500);
+	assert rig.player.endTime() === Infinity;
+	rig.player.reverse();
+	assert Number.isFinite(rig.player.endTime());
+}
