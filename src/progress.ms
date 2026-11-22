@@ -34,7 +34,7 @@ export function sampleEasing(
 	return { durationMs, progress };
 }
 
-function springDurationMs(s: SpringSimulation): float64 {
+export function springDurationMs(s: SpringSimulation): float64 {
 	let durationMs: float64 = 0;
 	while (!s.isDone(durationMs) && durationMs < MAX_DURATION_MS) {
 		durationMs += DURATION_STEP_MS;

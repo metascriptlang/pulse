@@ -659,3 +659,112 @@ test "follow hears every write as subscribe does, without going through an adapt
 	assert heard.length === 2, "nothing after leaving";
 	value.dispose();
 }
+
+function stopGap(spec: AnimationSpec, from: float64 = 0): float64 {
+	const clock = new ManualClock();
+	const value = new AnimatedValue(from, clock.clock, new MotionPolicy());
+	value.animate(spec);
+	const predicted = value.endTime();
+	let steps: int32 = 0;
+	while (value.isAnimating() && steps < 5000) {
+		clock.advance(10);
+		steps += 1;
+	}
+	return value.isAnimating() ? Infinity : clock.now() - predicted;
+}
+
+function stopsAtItsEnd(spec: AnimationSpec, from: float64 = 0): boolean {
+	const gap = stopGap(spec, from);
+	return gap > -1e-6 && gap < 10;
+}
+
+test "endTime of a timing, a spring and a decay is the time the value stops" {
+	const config = springByStiffness(100, 10, 1);
+	assert stopsAtItsEnd(linear(8, 95));
+	assert stopsAtItsEnd(spring(1, config));
+	assert stopsAtItsEnd(spring(1, config, 3));
+	assert stopsAtItsEnd(decay(decayConfig(), 800));
+}
+
+test "endTime of a delay, a sequence and a spring inside a sequence is the time the value stops" {
+	const config = springByStiffness(100, 10, 1);
+	assert stopsAtItsEnd(delay(35, linear(4, 95)));
+	assert stopsAtItsEnd(delay(35, spring(4, config)));
+	assert stopsAtItsEnd(sequence(linear(2, 95), linear(5, 45)));
+	assert stopsAtItsEnd(sequence(linear(2, 95), spring(5, config), linear(1, 25)));
+	assert stopsAtItsEnd(sequence(spring(5, config), spring(0, config)));
+	assert stopsAtItsEnd(sequence(linear(2, 55), decay(decayConfig(), 600), linear(1, 25)));
+}
+
+test "endTime of a repeat counts reverse and even and odd counts" {
+	const config = springByStiffness(100, 10, 1);
+	assert stopsAtItsEnd(repeat(linear(4, 55), 3));
+	assert stopsAtItsEnd(repeat(linear(4, 55), 4, true));
+	assert stopsAtItsEnd(repeat(linear(4, 55), 3, true));
+	assert stopsAtItsEnd(repeat(spring(4, config), 3));
+	assert stopsAtItsEnd(repeat(spring(4, config), 4, true));
+	assert stopsAtItsEnd(repeat(spring(4, config), 3, true));
+	assert stopsAtItsEnd(repeat(sequence(linear(2, 35), spring(4, config)), 3, true));
+	assert stopsAtItsEnd(sequence(repeat(linear(2, 35), 3, true), spring(9, config)));
+	assert stopsAtItsEnd(delay(25, repeat(linear(4, 55), 2)));
+}
+
+test "endTime stays right in the middle of a run" {
+	const config = springByStiffness(100, 10, 1);
+	const clock = new ManualClock();
+	const value = new AnimatedValue(0, clock.clock, new MotionPolicy());
+	value.animate(sequence(repeat(linear(2, 55), 3, true), spring(9, config), linear(1, 45)));
+	const predicted = value.endTime();
+	for (let step: int32 = 0; step < 17; step += 1) {
+		clock.advance(10);
+		assert near(value.endTime(), predicted, 1e-6), `step ${step}: ${value.endTime()} against ${predicted}`;
+	}
+}
+
+test "endTime of an endless repeat is Infinity" {
+	const clock = new ManualClock();
+	const value = new AnimatedValue(0, clock.clock, new MotionPolicy());
+	value.animate(repeat(linear(2, 55), 0));
+	assert value.endTime() === Infinity;
+	value.animate(delay(10, repeat(linear(2, 55), -1, true)));
+	assert value.endTime() === Infinity;
+	value.cancel();
+	assert value.endTime() === clock.now();
+}
+
+test "endTime of an idle value is the time of the last end, the clock before any" {
+	const clock = new ManualClock();
+	clock.advance(40);
+	const value = new AnimatedValue(0, clock.clock, new MotionPolicy());
+	assert value.endTime() === 40;
+	value.animate(linear(3, 95));
+	assert value.endTime() === 135;
+	clock.advance(100);
+	assert !value.isAnimating() && value.endTime() === 135;
+}
+
+test "endTime of a chained start counts from the end of the animation it follows, not the frame that saw it" {
+	const clock = new ManualClock();
+	const value = new AnimatedValue(0, clock.clock, new MotionPolicy());
+	let chained: float64 = -1;
+	value.animate(linear(3, 55), (finished: boolean): void => {
+		value.animate(linear(6, 100));
+		chained = value.endTime();
+	});
+	clock.advance(60);
+	assert chained === 155, `${chained}`;
+	let steps: int32 = 0;
+	while (value.isAnimating() && steps < 100) {
+		clock.advance(10);
+		steps += 1;
+	}
+	assert clock.now() === 160;
+}
+
+test "endTime of a reduced-motion run is the time it starts" {
+	const clock = new ManualClock();
+	const policy = new MotionPolicy(true);
+	const value = new AnimatedValue(0, clock.clock, policy);
+	value.animate(sequence(linear(3, 55), linear(6, 100)));
+	assert value.endTime() <= clock.now() && !value.isAnimating();
+}

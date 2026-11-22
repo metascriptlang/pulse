@@ -21,6 +21,7 @@ import {
 } from "./decay";
 import { numberValue } from "./document";
 import { MotionPolicy, ReduceMotion, shouldReduce } from "./policy";
+import { springDurationMs } from "./progress";
 import {
 	SpringConfig,
 	SpringSimulation,
@@ -174,7 +175,13 @@ function restElapsed(simulation: SpringSimulation, doneAt: float64): float64 {
 	}
 }
 
+struct Projected {
+	endTime: float64;
+	value: float64;
+}
+
 class Run {
+	policy: MotionPolicy;
 	spec: AnimationSpec;
 	children: Run[] = [];
 	reduce: boolean = false;
@@ -195,6 +202,7 @@ class Run {
 	previous: Run | null = null;
 
 	constructor(spec: AnimationSpec, policy: MotionPolicy) {
+		this.policy = policy;
 		this.spec = spec;
 		this.to = spec.to;
 		if (spec.reduceMotion !== null) {
@@ -349,6 +357,110 @@ class Run {
 			return;
 		}
 		child.start(value, now, previous);
+	}
+
+	projected(): Projected {
+		if (this.finished) {
+			return { endTime: this.endTime, value: this.current };
+		}
+		if (this.settled) {
+			return { endTime: this.startTime, value: this.current };
+		}
+		return match (this.spec.kind) {
+			AnimationKind.Timing => this.timingProjected(),
+			AnimationKind.Spring => this.springProjected(),
+			AnimationKind.Decay => this.decayProjected(),
+			AnimationKind.Sequence => this.sequenceProjected(),
+			AnimationKind.Delay => this.delayProjected(),
+			AnimationKind.Repeat => this.repeatProjected(),
+		};
+	}
+
+	timingProjected(): Projected {
+		return { endTime: this.startTime + this.spec.durationMs, value: this.to };
+	}
+
+	springProjected(): Projected {
+		const simulation = this.springSimulation;
+		if (simulation === null) {
+			throw new Error("motion: a spring was projected before it started");
+		}
+		const elapsed = restElapsed(simulation, springDurationMs(simulation));
+		return { endTime: this.startTime + elapsed, value: this.to };
+	}
+
+	decayProjected(): Projected {
+		const simulation = this.decaySimulation;
+		if (simulation === null) {
+			throw new Error("motion: a decay was projected before it started");
+		}
+		const elapsed = Math.max(simulation.endSeconds * 1000, 0);
+		return { endTime: this.startTime + elapsed, value: simulation.decayPosition(elapsed) };
+	}
+
+	started(child: Run, value: float64, to: float64, at: float64, previous: Run | null): Projected {
+		const copy = new Run(child.spec, this.policy);
+		copy.reduce = child.reduce;
+		copy.reduceSet = child.reduceSet;
+		copy.to = to;
+		copy.start(value, at, previous);
+		return copy.projected();
+	}
+
+	sequenceProjected(): Projected {
+		let index = this.index;
+		let tail = this.children[index].projected();
+		while (true) {
+			const next = this.nextUnreduced(index + 1);
+			if (next === this.children.length) {
+				return tail;
+			}
+			tail = this.started(this.children[next], tail.value, this.children[next].to, tail.endTime, null);
+			index = next;
+		}
+	}
+
+	delayProjected(): Projected {
+		const child = this.children[0];
+		if (this.begun) {
+			return child.projected();
+		}
+		const begin = this.reduce ? this.startTime : this.startTime + this.spec.durationMs;
+		return this.started(child, this.current, child.to, begin, this.previous);
+	}
+
+	repeatProjected(): Projected {
+		const child = this.children[0];
+		const running = child.projected();
+		if (this.spec.count <= 0) {
+			return { endTime: Infinity, value: running.value };
+		}
+		const left = (this.spec.count - this.reps - 1) as float64;
+		if (this.reduce || left <= 0) {
+			return running;
+		}
+		const reverse = this.spec.reverse;
+		const forward = this.started(
+			child,
+			reverse ? running.value : this.startValue,
+			reverse ? this.startValue : child.to,
+			running.endTime,
+			null,
+		);
+		if (!reverse) {
+			return {
+				endTime: running.endTime + (forward.endTime - running.endTime) * left,
+				value: forward.value,
+			};
+		}
+		const back = this.started(child, forward.value, child.to, forward.endTime, null);
+		const forwards = Math.ceil(left / 2);
+		const backs = Math.floor(left / 2);
+		return {
+			endTime: running.endTime + (forward.endTime - running.endTime) * forwards +
+				(back.endTime - forward.endTime) * backs,
+			value: left % 2 === 1 ? forward.value : back.value,
+		};
 	}
 
 	frame(now: float64): boolean {
@@ -512,6 +624,7 @@ export class AnimatedValue {
 	private clock: Clock;
 	private policy: MotionPolicy;
 	private running: Run | null = null;
+	private endedAt: float64 | null = null;
 	private onEnd: ((finished: boolean) => void) | null = null;
 	private frameId: int32 = 0;
 	private listeners: Listeners<float64> = new Listeners<float64>();
@@ -553,6 +666,16 @@ export class AnimatedValue {
 	isAnimating(): boolean {
 		this.requireAlive();
 		return this.running !== null;
+	}
+
+	endTime(): float64 {
+		this.requireAlive();
+		const running = this.running;
+		if (running !== null) {
+			return running.projected().endTime;
+		}
+		const ended = this.endedAt;
+		return ended === null ? this.clock.now() : ended;
 	}
 
 	set(value: float64): void {
@@ -680,6 +803,7 @@ export class AnimatedValue {
 		while (this.running !== null) {
 			superseded = this.running;
 			this.running = null;
+			this.endedAt = null;
 			if (this.frameId !== 0) {
 				this.clock.cancel(this.frameId);
 				this.frameId = 0;
@@ -730,6 +854,7 @@ export class AnimatedValue {
 		}
 		if (done) {
 			this.running = null;
+			this.endedAt = run.endTime;
 			this.release();
 			const onEnd = this.onEnd;
 			this.onEnd = null;
