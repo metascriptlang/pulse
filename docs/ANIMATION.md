@@ -246,7 +246,7 @@ built: each handed track reports one route under its session's clock policy.
 
 | route | engine | how it follows the session's clock |
 |---|---|---|
-| engine-following | Core Animation | `speed = 0` and `timeOffset` on an ancestor layer hold every sublayer's animations at a stepped time; Neon's conformance harness passes the suite this way on macOS and the iOS simulator (Neon `examples/layerMotion/harness.m` `motionLayerClock`, `tests/ios/conformance.sh`), not yet proven per session (takeover and resume mapping, layers attached later, other windows) |
+| engine-following | Core Animation | the layer engine's `hold` installs each handed animation held at its local time (`speed = 0`, `timeOffset`, `beginTime = 0`), as Exact holds a managed animation (`host/apple/Sources/ExactKit/SvgScene.swift:185-192`), not an ancestor layer, so unmanaged native motion keeps the wall; proven by Neon's macOS conformance and the iOS simulator (`examples/layerMotion/conformance.ms`, `tests/ios/conformance.sh`), not yet proven per session (layers attached later, other windows) |
 | engine-following | WAAPI | pause, then `currentTime` = clock - start, as Exact does (`host/web-js/agent.js:303-311` at `23b69617`), scroll-driven animations excluded (`:297-298`) |
 | evaluator | DirectComposition | no clock control and no readback (Neon `src/platform/windows/bridge.cpp` `niLayerPresented`), so the track runs on the evaluator while the clock is controlled, or is refused by name |
 | not participating | unmanaged native motion | a `UIView.animate` or a native module's animation runs on the wall and is reported, never claimed as stepped |
