@@ -241,8 +241,10 @@ runs on the app's thread on every platform.
 An agent, a test or the editor's timeline may run an app on a clock it steps instead of the wall
 (alloium `docs/TIME-MACHINE.md`, "Time, execution and effects are separate contracts"). Pulse
 needs no change for it: every player and value already takes its `Clock`. The open part is the
-compositor, which keeps its own time. Approved as the direction by the person (2026-11-14), not
-built: each handed track reports one route under its session's clock policy.
+compositor, which keeps its own time. Built in Neon (main `4f8924d7`, 2026-11-27) for the one
+installed frame clock: each handed track reports one route (Neon `src/motion/route.ms`), not yet per
+session (that waits on the runtime's session object, compiler brief
+`2026-11-14-design-session-controlled-clock-and-settle.md`).
 
 | route | engine | how it follows the session's clock |
 |---|---|---|
@@ -256,9 +258,25 @@ Exact draws the same managed-versus-unmanaged line: it holds its own lowered Cor
 for unmanaged motion, reporting `motion` when it is still running
 (`IOS/AgentMotionIOS.swift:52-60,189-192`, `Agent.swift:951-958`). A session's settle condition
 counts each running player or value with its finite end time, or as endless (a loop, a repeat),
-since an infinite animation never settles (Exact `motion/src/engine.rs:803-842`). Until the routes
-exist, a controlled run reports every handed track as not participating, because a handed track
-runs on the wall whatever Neon's `FrameDriver` says.
+since an infinite animation never settles (Exact `motion/src/engine.rs:803-842`). The end comes
+from the engine's own run, `AnimatedValue.endTime()` and `MotionPlayer.endTime()`, as Exact keeps
+`end_time()` on its transition (`motion/src/transition.rs:463-475`); Neon's `motionSettle()` only
+reads it.
+
+The clock's owner decides whether it is controlled, as in Exact (`host/web-js/agent.js:297-311`,
+`SvgScene.swift:91`): in Neon a frame driver whose `wakeAt` is not `wallClockWake` owns its time.
+A driver change re-plans every live handed track at once, because a sleeping track would never
+notice it, as Exact reinstalls when the clock changes (`SvgScene.swift:96-99`). Rejected, with the
+fact that killed each:
+- holding an ancestor layer (`speed = 0` on the window root, as the old conformance harness did):
+  it also freezes unmanaged native motion, a cursor blink or a spinner;
+- a time offset per player so motion time stays continuous across a clock swap: each track would
+  then have its own basis while the engine is held at one time, so the held picture disagrees with
+  the evaluator. Exact keeps one basis: the stepped clock continues from the runner's time on
+  takeover and a sample is never earlier than the last (`runner/src/runner/advance.rs:94-110`). A
+  controlled clock that starts earlier holds motion at its last time until it passes it;
+- estimating a value's end in Neon from its spec: it duplicated Pulse's run and drifted from it on
+  reverse repeats, springs inside sequences and chained starts.
 
 Void off the app's thread is not in the target. It needs a thread pinned to one OS thread for the
 GPU device, which ULTRALOCK does not have (M1, V2); WASM has no threads in MetaScript's emcc
