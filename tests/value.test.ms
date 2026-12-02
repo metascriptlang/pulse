@@ -1,5 +1,5 @@
 import { Easing } from "../src/easing";
-import { ManualClock } from "../src/clock";
+import { Clock, ManualClock } from "../src/clock";
 import {
 	createDecay,
 	decayConfig,
@@ -784,4 +784,64 @@ test "retargeting a running spring notifies nothing until the next frame, whatev
 		value.animate(spring(toward, config));
 		assert notified === before, "a retarget starts from the shown value, so it changes nothing";
 	}
+}
+
+class CountedClock {
+	manual: ManualClock = new ManualClock();
+	requests: int32 = 0;
+	subscriptions: int32 = 0;
+	clock: Clock;
+
+	constructor(subscribing: boolean) {
+		const inner = this.manual.clock;
+		this.clock = {
+			now: inner.now,
+			request: (callback: (time: float64) => void): int32 => {
+				this.requests += 1;
+				return this.manual.request(callback);
+			},
+			cancel: inner.cancel,
+		};
+		if (subscribing) {
+			this.clock.subscribe = (callback: (time: float64) => void): int32 => {
+				this.subscriptions += 1;
+				return this.manual.subscribe(callback);
+			};
+		}
+	}
+}
+
+function samplesOf(counted: CountedClock, spec: AnimationSpec): float64[] {
+	const value = new AnimatedValue(0, counted.clock, new MotionPolicy());
+	const seen: float64[] = [];
+	value.subscribe((next: float64): void => { seen.push(next); });
+	value.animate(spec);
+	for (let i = 0; i < 80; i += 1) { counted.manual.advance(16); }
+	return seen;
+}
+
+test "a running value subscribes once per run on a clock that offers it, and writes what a re-requesting clock writes" {
+	const kept = new CountedClock(true);
+	const asked = new CountedClock(false);
+	const spec = spring(100);
+	const withSubscribe = samplesOf(kept, spec);
+	const withRequests = samplesOf(asked, spec);
+	assert kept.subscriptions === 1 && kept.requests === 0, "subscriptions " + kept.subscriptions.toString() + " requests " + kept.requests.toString();
+	assert asked.subscriptions === 0 && asked.requests > 10, "requests " + asked.requests.toString();
+	assert withSubscribe.length === withRequests.length && withSubscribe.length > 10, "frames written " + withSubscribe.length.toString();
+	for (let i = 0; i < withSubscribe.length; i += 1) {
+		assert withSubscribe[i] === withRequests[i], "frame " + i.toString();
+	}
+	assert kept.manual.pending() === 0, "a finished run leaves no subscription";
+}
+
+test "a retarget on a subscribed value drops the old subscription and starts one for the new run" {
+	const kept = new CountedClock(true);
+	const value = new AnimatedValue(0, kept.clock, new MotionPolicy());
+	value.animate(timing(100, { duration: 1000, easing: Easing.linear }));
+	kept.manual.advance(16);
+	value.animate(timing(0, { duration: 1000, easing: Easing.linear }));
+	assert kept.subscriptions === 2 && kept.manual.pending() === 1, "pending " + kept.manual.pending().toString();
+	value.dispose();
+	assert kept.manual.pending() === 0, "dispose cancels the subscription";
 }

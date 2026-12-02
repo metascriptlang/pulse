@@ -805,10 +805,7 @@ export class AnimatedValue {
 			superseded = this.running;
 			this.running = null;
 			this.endedAt = null;
-			if (this.frameId !== 0) {
-				this.clock.cancel(this.frameId);
-				this.frameId = 0;
-			}
+			this.dropFrame();
 			const onEnd = this.onEnd;
 			this.onEnd = null;
 			if (onEnd !== null) { onEnd(false); }
@@ -854,6 +851,7 @@ export class AnimatedValue {
 			return;
 		}
 		if (done) {
+			this.dropFrame();
 			this.running = null;
 			this.endedAt = run.endTime;
 			this.release();
@@ -871,9 +869,25 @@ export class AnimatedValue {
 			}
 			return;
 		}
+		if (this.frameId === 0) { this.requestFrame(run); }
+	}
+
+	private requestFrame(run: Run): void {
+		const subscribe = this.clock.subscribe;
+		if (subscribe !== null) {
+			this.frameId = subscribe((time: float64): void => { this.step(run, time); });
+			return;
+		}
 		this.frameId = this.clock.request((time: float64): void => {
 			this.frameId = 0;
 			this.step(run, time);
 		});
+	}
+
+	private dropFrame(): void {
+		if (this.frameId !== 0) {
+			this.clock.cancel(this.frameId);
+			this.frameId = 0;
+		}
 	}
 }
