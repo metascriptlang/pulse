@@ -768,3 +768,20 @@ test "endTime of a reduced-motion run is the time it starts" {
 	value.animate(sequence(linear(3, 55), linear(6, 100)));
 	assert value.endTime() <= clock.now() && !value.isAnimating();
 }
+
+test "retargeting a running spring notifies nothing until the next frame, whatever the start value" {
+	const clock = new ManualClock();
+	const value = new AnimatedValue(0, clock.clock, new MotionPolicy(false));
+	let notified = 0;
+	value.subscribe((): void => { notified += 1; });
+	const config = springByStiffness(100, 0.2, 1);
+	value.animate(spring(100, config));
+	let toward: float64 = 0;
+	for (let frame: int32 = 0; frame < 60; frame += 1) {
+		clock.advance(16);
+		toward = toward === 0 ? 100 : 0;
+		const before = notified;
+		value.animate(spring(toward, config));
+		assert notified === before, "a retarget starts from the shown value, so it changes nothing";
+	}
+}

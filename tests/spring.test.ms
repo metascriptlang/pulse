@@ -202,3 +202,11 @@ test "an invalid config or input fails loud and names the field" {
 	assert throws(() => { createSpring(good, 0, 1, Infinity); }).startsWith("motion: spring velocity");
 	assert throws(() => { createSpring(good, 0, 1).position(NaN); }).startsWith("motion: spring time");
 }
+
+test "a position at time zero is exactly the start, so a retarget does not move the value" {
+	for (let i: int32 = 0; i < 200; i += 1) {
+		const from = 37.123 + (i as float64) * 0.7331;
+		const spring = createSpring(springByStiffness(100, 0.2, 1), from, i % 2 === 0 ? 0 : 100, 12.5);
+		assert spring.position(0) === from;
+	}
+}

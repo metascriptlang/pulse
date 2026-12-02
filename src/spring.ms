@@ -381,7 +381,8 @@ export function isDone(this s: SpringSimulation, tMs: float64): boolean {
 
 export function position(this s: SpringSimulation, tMs: float64): float64 {
 	const seconds = requireTime(tMs);
-	return s.doneAtSeconds(seconds) ? s.to : s.to + s.displacementAt(seconds);
+	if (s.doneAtSeconds(seconds)) { return s.to; }
+	return seconds === 0 ? s.from : s.to + s.displacementAt(seconds);
 }
 
 export function velocity(this s: SpringSimulation, tMs: float64): float64 {
