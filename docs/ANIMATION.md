@@ -328,7 +328,7 @@ claim and an absolute ms is only its order.
   1/100/500/1000 views cost 2x/3x/8x/16x `ObjectAnimator`, and drew 60 fps at N=1 on a 120 Hz panel
   where `ObjectAnimator` drew 118 (Neon writes from the NDK AChoreographer, outside the Java
   Choreographer's frame). Measured before the per-player frame subscription; the half-rate fix and
-  the remeasure are open (Neon card `motion-followups`).
+  the remeasure are open.
 - **Terminal (`tests/terminal/bench.ms`, rtx):** 100 animated lines cost 6% of a 16 ms frame with
   retained paint; 1000 lines run at 47 fps, about 7 ms of the 11.7 ms frame in evaluation and effects.
 
