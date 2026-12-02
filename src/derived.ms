@@ -16,7 +16,7 @@ export class Listeners<T> {
 
 	add(callback: (value: T) => void): () => void {
 		const listener = new Listener<T>(callback);
-		this.entries.push(listener);
+		this.entries = this.entries.concat([listener]);
 		return (): void => {
 			listener.live = false;
 			this.entries = this.entries.filter(
@@ -26,7 +26,7 @@ export class Listeners<T> {
 	}
 
 	notify(value: T): void {
-		for (const listener of this.entries.slice(0)) {
+		for (const listener of this.entries) {
 			if (listener.live) { listener.callback(value); }
 		}
 	}
