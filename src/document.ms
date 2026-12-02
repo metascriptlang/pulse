@@ -202,11 +202,11 @@ export function validate(doc: MotionDocument): void {
 		const where = "clip " + clip.id;
 		requireFinite(clip.duration, "duration of " + where);
 		if (clip.duration <= 0) { fail("duration of " + where + " must be positive"); }
-		const targets: string[] = [];
+		const targets = new Set<string>();
 		for (const track of clip.tracks) {
 			const target = track.slot + "\n" + track.property;
-			if (targets.includes(target)) { fail("duplicate track " + track.slot + "." + track.property + " in " + where); }
-			targets.push(target);
+			if (targets.has(target)) { fail("duplicate track " + track.slot + "." + track.property + " in " + where); }
+			targets.add(target);
 			checkTrack(track, where);
 		}
 		for (const placement of clip.placements) {

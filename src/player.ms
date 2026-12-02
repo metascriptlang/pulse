@@ -90,27 +90,27 @@ function offsetLeft(target: ActiveTarget, totalTime: float64): float64 {
 
 function compile(doc: MotionDocument, bindings: MotionBinding[]): ActiveTarget[] {
 	validate(doc);
-	const keys: string[] = [];
-	const identities: MotionTarget[] = [];
+	const keys = new Map<string, int32>();
+	const identities = new Set<MotionTarget>();
 	const targets: ActiveTarget[] = [];
 	for (const binding of bindings) {
 		const key = targetKey(binding.slot, binding.property);
-		if (keys.includes(key)) { fail("duplicate binding for " + binding.slot + "." + binding.property); }
-		keys.push(key);
+		if (keys.has(key)) { fail("duplicate binding for " + binding.slot + "." + binding.property); }
+		keys.set(key, targets.length);
 		const identity = binding.target;
 		if (identity !== null) {
-			if (identities.includes(identity)) {
+			if (identities.has(identity)) {
 				const name = binding.slot + "." + binding.property;
 				fail("bindings " + name + " and another share one target");
 			}
-			identities.push(identity);
+			identities.add(identity);
 		}
 		targets.push(new ActiveTarget(binding));
 	}
 	for (const writer of flatten(doc)) {
 		const name = writer.slot + "." + writer.track.property;
-		const index = keys.indexOf(targetKey(writer.slot, writer.track.property));
-		if (index < 0) { fail("no binding for track " + name); }
+		const index = keys.get(targetKey(writer.slot, writer.track.property));
+		if (index === undefined) { fail("no binding for track " + name); }
 		const writers = targets[index].writers;
 		if (writers.length > 0 && writers[0].track.kind !== writer.track.kind) {
 			fail("tracks of different kinds write " + name);
