@@ -5,6 +5,7 @@ import {
 	isDone,
 	position,
 	retarget,
+	sample,
 	springByDuration,
 	springByStiffness,
 	velocity,
@@ -208,5 +209,19 @@ test "a position at time zero is exactly the start, so a retarget does not move 
 		const from = 37.123 + (i as float64) * 0.7331;
 		const spring = createSpring(springByStiffness(100, 0.2, 1), from, i % 2 === 0 ? 0 : 100, 12.5);
 		assert spring.position(0) === from;
+	}
+}
+
+test "one sample equals the position, velocity and rest of the three separate calls, in every damping regime" {
+	const configs = [springByStiffness(100, 0.2, 1), springByStiffness(100, 20, 1), springByStiffness(100, 90, 1)];
+	for (const config of configs) {
+		const spring = createSpring(config, 3, 97, -40);
+		for (let ms: int32 = 0; ms <= 30000; ms += 7) {
+			const t = ms as float64;
+			const one = spring.sample(t);
+			assert one.position === spring.position(t);
+			assert one.velocity === spring.velocity(t);
+			assert one.done === spring.isDone(t);
+		}
 	}
 }

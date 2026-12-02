@@ -27,7 +27,7 @@ import {
 	SpringSimulation,
 	createSpring,
 	isDone as springIsDone,
-	position as springPosition,
+	sample as springSample,
 	springByStiffness,
 	velocity as springVelocity,
 } from "./spring";
@@ -503,9 +503,10 @@ class Run {
 			throw new Error("motion: a spring frame ran before the spring started");
 		}
 		const elapsed = now - this.startTime;
-		this.current = simulation.springPosition(elapsed);
-		this.velocityPerSecond = simulation.springVelocity(elapsed);
-		if (!simulation.springIsDone(elapsed)) {
+		const sample = simulation.springSample(elapsed);
+		this.current = sample.position;
+		this.velocityPerSecond = sample.velocity;
+		if (!sample.done) {
 			return false;
 		}
 		this.endTime = this.startTime + restElapsed(simulation, elapsed);

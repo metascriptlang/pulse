@@ -385,6 +385,44 @@ export function position(this s: SpringSimulation, tMs: float64): float64 {
 	return seconds === 0 ? s.from : s.to + s.displacementAt(seconds);
 }
 
+export struct SpringSample {
+	position: float64;
+	velocity: float64;
+	done: boolean;
+}
+
+export function sample(this s: SpringSimulation, tMs: float64): SpringSample {
+	const seconds = requireTime(tMs);
+	if (s.instant || s.initialEnergy === 0 || seconds >= s.crossSeconds) {
+		return { position: s.to, velocity: 0, done: true };
+	}
+	let displacement: float64;
+	let rate: float64;
+	if (s.kind === SpringKind.UnderDamped) {
+		const envelope = Math.exp(s.rate1 * seconds);
+		const cosine = Math.cos(s.frequency * seconds);
+		const sine = Math.sin(s.frequency * seconds);
+		displacement = envelope * (s.coefficient1 * cosine + s.coefficient2 * sine);
+		rate = envelope * (
+			s.coefficient2 * s.frequency * cosine - s.coefficient1 * s.frequency * sine
+		) + s.rate1 * envelope * (s.coefficient1 * cosine + s.coefficient2 * sine);
+	} else if (s.kind === SpringKind.CriticallyDamped) {
+		const envelope = Math.exp(s.rate1 * seconds);
+		displacement = (s.coefficient1 + s.coefficient2 * seconds) * envelope;
+		rate = envelope * (s.coefficient2 + s.rate1 * (s.coefficient1 + s.coefficient2 * seconds));
+	} else {
+		const first = Math.exp(s.rate1 * seconds);
+		const second = Math.exp(s.rate2 * seconds);
+		displacement = s.coefficient1 * first + s.coefficient2 * second;
+		rate = s.coefficient1 * s.rate1 * first + s.coefficient2 * s.rate2 * second;
+	}
+	const remaining = energy(displacement, rate, s.stiffness, s.config.mass);
+	if (remaining / s.initialEnergy <= s.config.energyThreshold) {
+		return { position: s.to, velocity: 0, done: true };
+	}
+	return { position: seconds === 0 ? s.from : s.to + displacement, velocity: rate, done: false };
+}
+
 export function velocity(this s: SpringSimulation, tMs: float64): float64 {
 	const seconds = requireTime(tMs);
 	return s.doneAtSeconds(seconds) ? 0 : s.rateAt(seconds);
