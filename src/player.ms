@@ -557,9 +557,13 @@ export class MotionPlayer {
 			const index = writerAt(target.writers, target.reached, time);
 			if (index < 0 || target.lost) { continue; }
 			const sampled = sampleTrack(target.writers[index].track, target.writers[index].localTime(time));
-			const value = this.held(target, sampled, totalTime);
-			if (this.superseded(serial)) { return; }
-			target.binding.write(value);
+			if (target.binding.target === null || this.composition === Composition.None) {
+				target.binding.write(sampled);
+			} else {
+				const value = this.held(target, sampled, totalTime);
+				if (this.superseded(serial)) { return; }
+				target.binding.write(value);
+			}
 			if (this.superseded(serial)) { return; }
 		}
 		if (this.scale > 0 ? totalTime === total : totalTime === 0) { this.releaseTargets(true); }
