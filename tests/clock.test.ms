@@ -133,3 +133,19 @@ test "a deadline at or before now is an ordinary next-frame request" {
 	clock.advance(1);
 	assert seen.length === 1 && seen[0] === 51;
 }
+
+test "cancelling every one of many pending requests leaves nothing to fire, and a fired id cancels as a no-op" {
+	const clock = new ManualClock();
+	let fired = 0;
+	const ids: int32[] = [];
+	for (let i: int32 = 0; i < 5000; i += 1) { ids.push(clock.request((): void => { fired += 1; })); }
+	for (let i: int32 = ids.length - 1; i >= 0; i -= 1) { clock.cancel(ids[i]); }
+	assert clock.pending() === 0;
+	clock.advance(16);
+	assert fired === 0;
+	const last = clock.request((): void => { fired += 1; });
+	clock.advance(16);
+	clock.cancel(last);
+	assert fired === 1;
+	assert clock.pending() === 0;
+}

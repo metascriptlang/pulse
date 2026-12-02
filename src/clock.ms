@@ -25,6 +25,7 @@ export class ManualClock {
 	nextId: int32 = 1;
 	requests: FrameRequest[] = [];
 	firing: FrameRequest[] = [];
+	cancelled: Set<int32> = new Set<int32>();
 	clock: Clock;
 
 	constructor() {
@@ -53,18 +54,13 @@ export class ManualClock {
 	}
 
 	cancel(id: int32): void {
-		for (const request of this.requests) {
-			if (request.id === id) { request.live = false; }
-		}
-		for (const request of this.firing) {
-			if (request.id === id) { request.live = false; }
-		}
+		this.cancelled.add(id);
 	}
 
 	pending(): int32 {
 		let count: int32 = 0;
 		for (const request of this.requests) {
-			if (request.live) { count += 1; }
+			if (request.live && !this.cancelled.has(request.id)) { count += 1; }
 		}
 		return count;
 	}
@@ -75,12 +71,23 @@ export class ManualClock {
 		this.firing = this.requests;
 		this.requests = [];
 		for (const request of this.firing) {
-			if (request.live && request.due > this.time) {
+			if (!request.live || (this.cancelled.size > 0 && this.cancelled.delete(request.id))) { continue; }
+			if (request.due > this.time) {
 				this.requests.push(request);
-			} else if (request.live) {
+			} else {
 				request.live = false;
 				request.callback(this.time);
 			}
 		}
+		this.forgetStaleCancels();
+	}
+
+	private forgetStaleCancels(): void {
+		if (this.cancelled.size === 0) { return; }
+		const pending = new Set<int32>();
+		for (const request of this.requests) {
+			if (this.cancelled.has(request.id)) { pending.add(request.id); }
+		}
+		this.cancelled = pending;
 	}
 }
