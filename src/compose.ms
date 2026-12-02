@@ -81,12 +81,11 @@ export function writerAt(writers: ComposedTrack[], reached: boolean[], time: flo
 	let ended: int32 = -1;
 	let ahead: int32 = -1;
 	for (let i: int32 = 0; i < writers.length; i += 1) {
-		const writer = writers[i];
+		const writer: Borrow<ComposedTrack> = writers[i];
 		if (writer.start <= time && time <= writer.end) {
 			if (covering < 0 || writer.start >= writers[covering].start) { covering = i; }
 		} else if (writer.end < time) {
-			const best = ended < 0 ? null : writers[ended];
-			if (best === null || writer.end > best.end || (writer.end === best.end && writer.start >= best.start)) {
+			if (ended < 0 || writer.end > writers[ended].end || (writer.end === writers[ended].end && writer.start >= writers[ended].start)) {
 				ended = i;
 			}
 		} else if (reached[i] && (ahead < 0 || writer.start < writers[ahead].start)) {

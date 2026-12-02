@@ -556,8 +556,8 @@ export class MotionPlayer {
 			}
 			const index = writerAt(target.writers, target.reached, time);
 			if (index < 0 || target.lost) { continue; }
-			const writer = target.writers[index];
-			const value = this.held(target, sampleTrack(writer.track, writer.localTime(time)), totalTime);
+			const sampled = sampleTrack(target.writers[index].track, target.writers[index].localTime(time));
+			const value = this.held(target, sampled, totalTime);
 			if (this.superseded(serial)) { return; }
 			target.binding.write(value);
 			if (this.superseded(serial)) { return; }
