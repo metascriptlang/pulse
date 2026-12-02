@@ -84,6 +84,7 @@ Sources: `~/projects/refs-animation/` (tarballs; `COMMITS` there): Theatre `6ea8
 | colour | `evaluate.ms` `interpolate` | Theatre `core/src/propTypes/index.ts:508-526`, `utils/src/color.ts:80-150` (Oklab) |
 | clock split | `clock.ms` | Flutter `scheduler/ticker.dart:24,291,313` |
 | deadline request | `clock.ms` `requestAt`, optional | Android `Choreographer.postFrameCallbackDelayed` (API only, source not read); Neon `src/animation/frame.ms` `requestFrameAt`. A clock without it is woken every frame, so a sleeping adapter stays correct on it |
+| frame subscription | `clock.ms` `subscribe`, optional | Motion `motion-dom/src/frameloop/render-step.ts:38-45` (a `keepAlive` process re-queued in a Set after every frame, no allocation), `animation/drivers/frame.ts:6-17` (one callback per animation, the frame's timestamp passed in), at `6390e6d2`. A clock without it is asked for a new request each frame, so an adapter stays correct on it |
 | playback | `player.ms` | GSAP `gsap-core.js` `class Animation` :1148-1470 |
 | cancel, revert | `player.ms` | anime `timer/timer.js`, `animation/animation.js`; `onInterrupt` GSAP `_interrupt` :646-650 |
 | composition | `compose.ms` | GSAP `_parentToChildTotalTime` :245, `_addToTimeline` :287, `Timeline.render` :1537-1669, `_parsePosition` :390-412 |

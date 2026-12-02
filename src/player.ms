@@ -158,6 +158,8 @@ export class MotionPlayer {
 	private frameId: int32 = 0;
 	private lastFrameTime: float64 = 0;
 	private ticking = false;
+	private kept: boolean;
+	private onFrame: (time: float64) => void = (time: float64): void => this.tick(time);
 
 	constructor(doc: MotionDocument, bindings: MotionBinding[], options: MotionOptions) {
 		this.targets = compile(doc, bindings);
@@ -167,6 +169,7 @@ export class MotionPlayer {
 			fail("repeatDelay must be finite and not negative");
 		}
 		this.clock = options.clock;
+		this.kept = options.clock.subscribe !== null;
 		this.source = options.source;
 		if (this.scrolled() && options.repeat < 0) {
 			fail("endless repeat has no duration on a scroll source");
@@ -440,15 +443,20 @@ export class MotionPlayer {
 	}
 
 	private requestFrame(): void {
-		this.frameId = this.clock.request((time: float64): void => this.tick(time));
+		const subscribe = this.clock.subscribe;
+		this.frameId = subscribe === null ? this.clock.request(this.onFrame) : subscribe(this.onFrame);
+	}
+
+	private dropFrame(): void {
+		if (this.frameId !== 0) {
+			this.clock.cancel(this.frameId);
+			this.frameId = 0;
+		}
 	}
 
 	private sync(): void {
 		if (!this.wantsFrame()) {
-			if (this.frameId !== 0) {
-				this.clock.cancel(this.frameId);
-				this.frameId = 0;
-			}
+			this.dropFrame();
 			return;
 		}
 		if (this.frameId === 0) {
@@ -464,10 +472,10 @@ export class MotionPlayer {
 	}
 
 	private tick(time: float64): void {
-		this.frameId = 0;
+		if (!this.kept) { this.frameId = 0; }
 		if (this.scrolled()) {
 			this.follow();
-			if (this.wantsFrame() && this.frameId === 0) { this.requestFrame(); }
+			this.keepFrame();
 			return;
 		}
 		const lowest = this.scale < 0 ? 0 : -this.delayTime;
@@ -480,7 +488,12 @@ export class MotionPlayer {
 		} finally {
 			this.ticking = false;
 		}
-		if (this.wantsFrame() && this.frameId === 0) { this.requestFrame(); }
+		this.keepFrame();
+	}
+
+	private keepFrame(): void {
+		if (!this.wantsFrame()) { this.dropFrame(); }
+		else if (this.frameId === 0) { this.requestFrame(); }
 	}
 
 	private follow(): void {

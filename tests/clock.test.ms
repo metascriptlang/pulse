@@ -149,3 +149,49 @@ test "cancelling every one of many pending requests leaves nothing to fire, and 
 	assert fired === 1;
 	assert clock.pending() === 0;
 }
+
+test "a subscription fires on every advance in the order it joined until it is cancelled" {
+	const clock = new ManualClock();
+	const order: string[] = [];
+	const first = clock.subscribe((time: float64): void => { order.push("a" + time.toString()); });
+	clock.subscribe((time: float64): void => { order.push("b" + time.toString()); });
+	clock.advance(10);
+	clock.advance(10);
+	assert order.join(",") === "a10,b10,a20,b20", order.join(",");
+	assert clock.pending() === 2, "a subscription stays pending between advances";
+	clock.cancel(first);
+	clock.advance(10);
+	assert order.join(",") === "a10,b10,a20,b20,b30", order.join(",");
+	assert clock.pending() === 1;
+}
+
+test "a subscription cancelled from its own callback is not fired again" {
+	const clock = new ManualClock();
+	let id: int32 = 0;
+	let calls = 0;
+	id = clock.subscribe((time: float64): void => {
+		calls += 1;
+		if (calls === 2) { clock.cancel(id); }
+	});
+	clock.advance(1);
+	clock.advance(1);
+	clock.advance(1);
+	assert calls === 2, "calls: " + calls.toString();
+	assert clock.pending() === 0;
+}
+
+test "a request made by a subscriber's callback queues before that subscriber's next turn, as a re-request would" {
+	const clock = new ManualClock();
+	const order: string[] = [];
+	let spawned = false;
+	clock.subscribe((time: float64): void => {
+		order.push("s");
+		if (!spawned) {
+			spawned = true;
+			clock.request((later: float64): void => { order.push("n"); });
+		}
+	});
+	clock.advance(1);
+	clock.advance(1);
+	assert order.join(",") === "s,n,s", order.join(",");
+}
