@@ -214,12 +214,12 @@ thread.
 
 | platform | handed to the platform, no app code per frame | the rest | handed over as |
 |---|---|---|---|
-| browser | WAAPI. On the compositor only for `opacity`, `transform`, `translate`, `rotate`, `scale` and `filter` (Firefox: not `filter`) with `replace` composite and no `endDelay` (Chromium `compositor_animations.cc:388-405,810`); released Safari also needs cubic-bezier or keyword easing (WebKit bug 312407). Other properties run in the browser's style engine on its main thread | evaluator per frame | merged keyframes per CSS property (X and Y as one `translate`, as motion groups one `transform`); stagger as `delay`; spring as a sampled `linear()` (Chrome 113, Firefox 112, Safari 17.2), as motion does (`linear.ts:3-15`); decay stays on the evaluator, as motion keeps inertia in JS |
+| browser | WAAPI, for the properties the compositor runs: `opacity`, `transform`, `translate`, `rotate`, `scale`, `filter` (Firefox: not `filter`) with `replace` composite and no `endDelay` (Chromium `compositor_animations.cc:388-405,810`), and `backgroundColor`, which Chromium composites through a native paint worklet (`:378-400`); released Safari also needs cubic-bezier or keyword easing (WebKit bug 312407). A property that changes layout or paints on the main thread (`width`, `left`, `borderRadius`, `color`, `borderColor`) is not handed, as Motion hands none (`motion-dom/src/animation/waapi/utils/accelerated-values.ts` at `6390e6d2`): handed it still runs on the main thread and survives no block | evaluator per frame | merged keyframes per CSS property (X and Y as one `translate`, as motion groups one `transform`); stagger as `delay`; spring as a sampled `linear()` (Chrome 113, Firefox 112, Safari 17.2), as motion does (`linear.ts:3-15`); a colour as keyframes sampled from Pulse's own Oklab mix (Neon REFERENCE SF-10); decay stays on the evaluator, as motion keeps inertia in JS |
 | macOS, iOS (Neon on AppKit, UIKit) | Core Animation, run by the render server outside the app's main thread (WWDC 2014 sessions 236 and 419) | evaluator on the main thread | sampled `CAKeyframeAnimation` or `CASpringAnimation` on `transform`, `opacity`, `backgroundColor`, `cornerRadius`; the final value written to the model at hand-over and on cancel; on macOS the centred matrix `updateLayer` applies (`platform/macos/bridge.m:80-98`) |
 | Windows | DirectComposition, run by DWM on its own thread (Microsoft DirectComposition docs) | evaluator on the UI thread | `IDCompositionAnimation` cubic segments, a spring sampled, on the visual's offset, opacity, transform (`platform/windows/dcompComposition.cpp:139-156`) |
-| Android | none through a public API: `ViewPropertyAnimator` runs on the UI thread (`ViewPropertyAnimator.java:858`) and `RenderNodeAnimator` is `@hide` | evaluator on the UI thread | |
+| Android | none through a public API: `ViewPropertyAnimator` runs on the UI thread (`ViewPropertyAnimator.java:858`); its `ViewPropertyAnimatorRT` field was declared and read but never assigned in AOSP 5.0.0_r1 to 9.0.0_r1 and is gone from 10.0.0_r1 on; `RenderNodeAnimator` is `@hide` (`graphics/java/android/graphics/animation/RenderNodeAnimator.java:35`) | evaluator on the UI thread | |
 | Void, native and WASM | none: Void draws on the app's thread (`CADisplayLink`, rAF, Choreographer) | evaluator inside Void's frame, beside the scene | bindings as data (node, property) |
-| terminal | none | evaluator on the terminal's frame | |
+| terminal | none | evaluator on the terminal runtime's frame (Neon `src/platform/terminal/run.ms` `runTerminal`: at most one write per 16 ms, none while idle) | |
 | SSR | static `@keyframes` | none | for motion in the first paint |
 
 A player's time can come from a scroll position instead of a clock (`MotionOptions.source`,
@@ -236,6 +236,12 @@ A retarget samples position and velocity from the core's closed form, cancels wh
 running and hands over the new motion, as motion's `NativeAnimationExtended.ts:119-145` does, so
 seek, cancel and contention keep one meaning. A property that changes layout (`width`, `left`)
 runs on the app's thread on every platform.
+
+A colour handed to WAAPI as its authored keyframes was rejected: the browser mixes them in sRGB,
+23-31/255 off Pulse's Oklab mix, so a retarget jumped. `oklab()` keyframes were rejected too:
+Firefox mixes them in sRGB, and Chrome and WebKit premultiply alpha where Pulse (like Motion) mixes it
+straight, 30/255 off on a translucent pair. Keyframes sampled from Pulse's mix stay within 1/255 in all
+three (Neon `bench/motion/colors.mjs`, Chrome 158, Playwright Firefox 1543, WebKit 26.6, 2026-12-02).
 
 ### Under a controlled clock
 
@@ -291,6 +297,40 @@ with Hermite tangents, slerp and morph weight arrays on shared time arrays (`glt
 matrices rather than animating. The core drives such a sampler by time, speed, loop and crossfade
 weight, as Godot keeps typed 3D transform tracks beside property tracks
 (`doc/classes/Animation.xml:31,702-714`).
+
+### Measured, 2026-12-02
+
+Each number is a real run on the named host; trees: Neon main `ecb0f02b` (tree `b530973b5c`), Pulse
+`e17c207` (tree `e54bf2152f`). Hosts were loaded by other sessions, so a ratio inside one call is the
+claim and an absolute ms is only its order.
+
+- **Conformance against the golden, by real reads:** macOS Core Animation 37/37 (Engine 22) and the
+  release program 458/0 (`examples/macosNative/ionRelease.ms`); iOS simulator 37/37 and release
+  458/0 (`examples/layerMotion/iosApp.sh`); Chrome 37/37 (Engine 30); Windows on d87's console 36/36
+  from screen pixels (`examples/windowsNative/ionConformance.ms`; DirectComposition gives no value
+  back and promises no present time, so engine-route cases rest on `tests/platform/windowsLayerCurve.test.ms`
+  and live pixels); Android emulator and a Seeker phone at 120 Hz 37/37 (`tests/android/conformance.sh`);
+  terminal 37/37 (`tests/platform/terminalConformance.test.ms`). Scroll and view cases are refused
+  by name where the adapter has no scroll source.
+- **A handed track while the app thread is blocked 300 ms:** keeps moving on macOS and the iOS
+  simulator (presentation layer), Windows (pixel brightened 20 of 20.5 wanted, 10/10 runs, an
+  evaluator control frozen 3/3) and Chrome (compositor tracks 18/18 distinct frames, evaluator 1-3).
+- **Browser main thread at 1000 elements, ms per second (Chrome 158 headless, `bench/motion/browser.mjs`):**
+  handed translate 4.5, opacity 4.3, backgroundColor 4.8, against 263, 233, 341 on the evaluator;
+  width and left cost the same handed or not, which is why they are not handed. The evaluator's
+  script is 1.0-1.3x Motion 14.14.0's JS loop on translate and 1.2-2.1x on width, after one frame
+  subscription per player (`clock.ms` `subscribe`) and the element resolved on mount.
+- **Evaluator, C release on rtx, ns per track-frame (`bench/evaluator.ms`):** linear 14-18, bezier
+  87-95, colour 265-307, spring 91-111 (one sample per frame, as Reanimated `springUtils.ts:335-368`);
+  a retarget storm is linear in values (N=1000: 4439 -> 334 ns); JS allocates 138-687 bytes per
+  track-frame.
+- **Android, Seeker, Release build, UI ms per frame (`bench/motion/android`):** the evaluator at
+  1/100/500/1000 views cost 2x/3x/8x/16x `ObjectAnimator`, and drew 60 fps at N=1 on a 120 Hz panel
+  where `ObjectAnimator` drew 118 (Neon writes from the NDK AChoreographer, outside the Java
+  Choreographer's frame). Measured before the per-player frame subscription; the half-rate fix and
+  the remeasure are open (Neon card `motion-followups`).
+- **Terminal (`tests/terminal/bench.ms`, rtx):** 100 animated lines cost 6% of a 16 ms frame with
+  retained paint; 1000 lines run at 47 fps, about 7 ms of the 11.7 ms frame in evaluation and effects.
 
 ## Contract
 
