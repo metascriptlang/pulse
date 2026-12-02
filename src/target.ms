@@ -48,6 +48,7 @@ function sameKind(a: MotionValue, b: MotionValue, label: string): void {
 
 function combine(a: MotionValue, b: MotionValue, weight: float64, label: string): MotionValue {
 	sameKind(a, b, label);
+	if (a.kind === ValueKind.Number) { return numberValue(a.number + b.number * weight); }
 	const left = channels(a);
 	const right = channels(b);
 	const out: float64[] = [];
