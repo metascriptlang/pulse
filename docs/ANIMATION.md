@@ -324,11 +324,12 @@ claim and an absolute ms is only its order.
   87-95, colour 265-307, spring 91-111 (one sample per frame, as Reanimated `springUtils.ts:335-368`);
   a retarget storm is linear in values (N=1000: 4439 -> 334 ns); JS allocates 138-687 bytes per
   track-frame.
-- **Android, Seeker, Release build, UI ms per frame (`bench/motion/android`):** the evaluator at
-  1/100/500/1000 views cost 2x/3x/8x/16x `ObjectAnimator`, and drew 60 fps at N=1 on a 120 Hz panel
-  where `ObjectAnimator` drew 118 (Neon writes from the NDK AChoreographer, outside the Java
-  Choreographer's frame). Measured before the per-player frame subscription; the half-rate fix and
-  the remeasure are open.
+- **Android, Seeker, Release build, UI ms per frame (`bench/motion/android`, 5 interleaved rounds,
+  2026-12-04):** the evaluator at 1/100/500/1000 views costs 1.74/4.61/5.57/10.99 ms against
+  `ObjectAnimator`'s 1.30/2.33/4.40/8.07, and draws 117/118/106/28 fps where `ObjectAnimator` draws
+  118/117/108/28 (Neon `37503893`: a slot's styles are found by name; before it each view's frame
+  scanned every slot, 159 ms at 1000 views). Frames come from the Java Choreographer (Neon `67201e1b`),
+  so N=1 draws at the 120 Hz panel rate where it drew 60 before.
 - **Terminal (`tests/terminal/bench.ms`, rtx, `--release`, 2026-12-03):** 100 animated lines cost
   0.065 ms of a 16 ms frame; 1000 lines cost 0.83 ms (paint 0.27, screen diff 0.21) and run at the
   62.5 fps cap, once the interval is measured from present start, as herdr (Neon `df5154d2`; 47 fps
