@@ -330,6 +330,15 @@ claim and an absolute ms is only its order.
   118/117/108/28 (Neon `37503893`: a slot's styles are found by name; before it each view's frame
   scanned every slot, 159 ms at 1000 views). Frames come from the Java Choreographer (Neon `67201e1b`),
   so N=1 draws at the 120 Hz panel rate where it drew 60 before.
+- **Android, Seeker, an animated style writes only its animated keys (same bench, 5 rounds each,
+  one msc `e55a47351bb0`, 2026-12-09):** UI ms per frame at 1/100/500/1000 views goes from
+  1.77/4.74/5.72/11.26 (Neon tree `94dd502ffbe4`) to 1.78/3.06/3.38/6.97 (Neon `693b781a`, tree
+  `c39ae660fddc`), against `ObjectAnimator`'s 1.40/2.44/4.36/8.17 in the second run; at 500 views
+  the frames over 16.7 ms fall from 100% to 29.9% and the median frame from 23.60 to 14.26 ms.
+  Before, each frame rebuilt the view's whole `Style` and re-applied it; now the style is applied
+  once and one effect per animated key writes that key (`followClaim` in Neon
+  `src/render/bind.ms`), on a host with a per-key channel. The gap left at 1 and 100 views is not
+  profiled.
 - **Terminal (`tests/terminal/bench.ms`, rtx, `--release`, 2026-12-03):** 100 animated lines cost
   0.065 ms of a 16 ms frame; 1000 lines cost 0.83 ms (paint 0.27, screen diff 0.21) and run at the
   62.5 fps cap, once the interval is measured from present start, as herdr (Neon `df5154d2`; 47 fps
