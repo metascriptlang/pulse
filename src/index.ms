@@ -44,6 +44,19 @@ export {
 export { Composition, MotionTarget } from "./target";
 export { SpringKind, SpringConfig, SpringSimulation, springByStiffness, springByDuration, createSpring } from "./spring";
 export { DecayConfig, DecaySimulation, decayConfig, createDecay } from "./decay";
+export { Tolerance, FrictionSimulation, defaultTolerance, createFriction } from "./friction";
+export {
+	ScrollDecelerationRate,
+	ScrollSpringSimulation,
+	BouncingScrollSimulation,
+	ClampingScrollSimulation,
+	bouncingScrollSpring,
+	rubberBandSpring,
+	scrollTolerance,
+	createScrollSpring,
+	createBouncingScroll,
+	createClampingScroll,
+} from "./scrollSimulation";
 export { ProgressCurve, sampleEasing, sampleSpring, cssLinear } from "./progress";
 export { MotionPolicy, ReduceMotion, shouldReduce } from "./policy";
 export {
