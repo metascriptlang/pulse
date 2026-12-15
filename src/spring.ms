@@ -330,12 +330,32 @@ export function createSpring(
 	return startSpring(config, from, to, towardTarget(from, to, velocityPerSecond));
 }
 
+export function solveSpring(
+	config: SpringConfig,
+	from: float64,
+	to: float64,
+	velocityPerSecond: float64,
+): SpringSimulation {
+	validate(config);
+	if (config.useDuration || config.overshootClamping || config.clampMin !== null || config.clampMax !== null) {
+		throw new Error("motion: solveSpring takes mass, stiffness and damping only (springByStiffness), without a duration or clamps");
+	}
+	requireFinite(from, "from");
+	requireFinite(to, "to");
+	requireFinite(velocityPerSecond, "velocity");
+	const stiffness = config.stiffness;
+	const zeta = config.damping / (2 * Math.sqrt(stiffness * config.mass));
+	const omega0 = Math.sqrt(stiffness / config.mass);
+	const initialEnergy = energy(from - to, velocityPerSecond, stiffness, config.mass);
+	return assemble(config, stiffness, zeta, omega0, initialEnergy, from, to, velocityPerSecond, false);
+}
+
 function requireTime(tMs: float64): float64 {
 	requireFinite(tMs, "time");
 	return Math.max(tMs, 0) / 1000;
 }
 
-function displacementAt(this s: SpringSimulation, seconds: float64): float64 {
+export function displacementAt(this s: SpringSimulation, seconds: float64): float64 {
 	if (s.kind === SpringKind.UnderDamped) {
 		return Math.exp(s.rate1 * seconds) * (
 			s.coefficient1 * Math.cos(s.frequency * seconds) +
@@ -349,7 +369,7 @@ function displacementAt(this s: SpringSimulation, seconds: float64): float64 {
 		s.coefficient2 * Math.exp(s.rate2 * seconds);
 }
 
-function rateAt(this s: SpringSimulation, seconds: float64): float64 {
+export function rateAt(this s: SpringSimulation, seconds: float64): float64 {
 	if (s.kind === SpringKind.UnderDamped) {
 		const envelope = Math.exp(s.rate1 * seconds);
 		const cosine = Math.cos(s.frequency * seconds);
