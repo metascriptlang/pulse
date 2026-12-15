@@ -91,6 +91,8 @@ Sources: `~/projects/refs-animation/` (tarballs; `COMMITS` there): Theatre `6ea8
 | stagger | `compose.ms` `stagger` | anime `utils/stagger.js` |
 | spring | `spring.ms` | Reanimated `animation/spring/springUtils.ts:162-395`, `springConfigs.ts:6-95`; Flutter `physics/spring_simulation.dart` (overdamped) |
 | decay | `decay.ms` | Flutter `physics/friction_simulation.dart`; Reanimated `decay/rubberBandDecay.ts:7-46` |
+| scroll friction | `friction.ms` | Flutter `physics/friction_simulation.dart:35-165` (with `constantDeceleration`) |
+| scroll release | `scrollSimulation.ms` | Flutter `widgets/scroll_simulation.dart:18-132,164-266` (Bouncing, Clamping), `physics/spring_simulation.dart:270-280` (ScrollSpringSimulation, on `spring.ms` `solveSpring`), `widgets/scroll_physics.dart:411,444,724-775,911-914` (springs, `toleranceFor`) |
 | animated value | `value.ms` | Reanimated `valueSetter.ts:10-76`, `timing.ts:90-158`, `spring.ts:146-196`, `sequence.ts`, `delay.ts`, `repeat.ts` |
 | reduced motion | `policy.ms` | Reanimated `animation/utilCommon.ts:113-132,460-478` |
 | browser execution | `waapi.ms` | anime `waapi/waapi.js:127-162,231-235,396-505`, `waapi/composition.js:36` |
